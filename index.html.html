@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Controle de Reuniões por Usuário</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; background-color: #dcdcdc; color: #333; }
+  header { padding: 1rem; text-align: center; background-color: #1E90FF; color: white; }
+  .container { max-width: 900px; margin: 20px auto; padding: 20px; border-radius: 10px; box-shadow: 0 0 10px #aaa; background-color: #f0f0f0; }
+  input, select, textarea { width: 100%; padding: 8px; margin: 6px 0; border-radius: 5px; border: 1px solid #ccc; }
+  button { background-color: #1E90FF; color: white; padding: 10px 15px; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; }
+  button:hover { background-color: #0073e6; }
+  table { width: 100%; border-collapse: collapse; margin-top: 20px; background-color: white; }
+  th, td { border: 1px solid #aaa; padding: 10px; text-align: left; }
+  th { background-color: #1E90FF; color: white; }
+  .hidden { display: none; }
+  #logoutBtn { float: right; margin-top: -50px; }
+</style>
+</head>
+<body>
+<header>Controle de Reuniões por Usuário</header>
+<div class="container" id="loginDiv">
+  <h2>Login</h2>
+  <input type="text" id="username" placeholder="Usuário">
+  <input type="password" id="password" placeholder="Senha">
+  <button id="loginBtn">Entrar</button>
+</div>
+<div class="container hidden" id="appDiv">
+  <button id="logoutBtn">Sair</button>
+  <h2>Gerenciamento de Reuniões</h2>
+  <div id="adminPanel" class="hidden">
+    <h3>Controle de Usuários (Admin)</h3>
+    <input type="text" id="newUser" placeholder="Novo usuário">
+    <input type="password" id="newPass" placeholder="Senha">
+    <select id="newRole">
+      <option value="user">Usuário</option>
+      <option value="admin">Admin</option>
+    </select>
+    <button id="addUserBtn">Adicionar Usuário</button>
+    <h4>Usuários Existentes</h4>
+    <ul id="userList"></ul>
+  </div>
+  <h3>Nova Reunião</h3>
+  <input type="text" id="title" placeholder="Título">
+  <input type="text" id="responsavel" placeholder="Responsável">
+  <input type="datetime-local" id="dataHora">
+  <input type="text" id="iniciativa" placeholder="Iniciativa apresentada">
+  <textarea id="obs" placeholder="Observações"></textarea>
+  <input type="file" id="arquivo">
+  <button id="addMeetingBtn">Adicionar Reunião</button>
+  <h3>Minhas Reuniões</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Título</th>
+        <th>Responsável</th>
+        <th>Data/Hora</th>
+        <th>Iniciativa</th>
+        <th>OBS</th>
+        <th>Anexo</th>
+        <th>Ações</th>
+      </tr>
+    </thead>
+    <tbody id="meetingTable"></tbody>
+  </table>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  let defaultUsers = [{username: 'admin', password: 'Wal6951***', role: 'admin'}];
+  if(!localStorage.getItem('users')) localStorage.setItem('users', JSON.stringify(defaultUsers));
+  let currentUser = null;
+
+  const loginBtn = document.getElementById('loginBtn');
+  const logoutBtn = document.getElementById('logoutBtn');
+  const addUserBtn = document.getElementById('addUserBtn');
+  const addMeetingBtn = document.getElementById('addMeetingBtn');
+
+  loginBtn.addEventListener('click', login);
+  logoutBtn.addEventListener('click', logout);
+  addUserBtn.addEventListener('click', addUser);
+  addMeetingBtn.addEventListener('click', addMeeting);
+
+  function login() {
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value.trim();
+    const users = JSON.parse(localStorage.getItem('users'));
+    const user = users.find(u => u.username === username && u.password === password);
+    if(user){
+      currentUser = user;
+      document.getElementById('loginDiv').classList.add('hidden');
+      document.getElementById('appDiv').classList.remove('hidden');
+      if(user.role==='admin') document.getElementById('adminPanel').classList.remove('hidden');
+      loadUsers();
+      loadMeetings();
+    } else alert('Usuário ou senha incorretos!');
+  }
+
+  function logout(){
+    currentUser=null;
+    document.getElementById('appDiv').classList.add('hidden');
+    document.getElementById('loginDiv').classList.remove('hidden');
+  }
+
+  function addUser(){
+    if(currentUser.role !== 'admin') return alert('Apenas o admin pode adicionar usuários.');
+    const username=document.getElementById('newUser').value.trim();
+    const password=document.getElementById('newPass').value.trim();
+    const role=document.getElementById('newRole').value;
+    if(!username||!password) return alert('Preencha todos os campos!');
+    const users=JSON.parse(localStorage.getItem('users'));
+    if(users.find(u=>u.username===username)) return alert('Usuário já existe!');
+    users.push({username,password,role});
+    localStorage.setItem('users',JSON.stringify(users));
+    loadUsers();
+  }
+
+  function loadUsers(){
+    const users=JSON.parse(localStorage.getItem('users'));
+    const ul=document.getElementById('userList');
+    ul.innerHTML='';
+    users.forEach((u,i)=>{
+      const li=document.createElement('li');
+      li.textContent=`${u.username} (${u.role})`;
+      if(currentUser.role === 'admin' && u.username!=='admin'){
+        const delBtn=document.createElement('button');
+        delBtn.textContent='Excluir'; delBtn.style.marginLeft='10px';
+        delBtn.onclick=()=>{deleteUser(i)};
+        li.appendChild(delBtn);
+        const passBtn=document.createElement('button');
+        passBtn.textContent='Trocar Senha'; passBtn.style.marginLeft='5px';
+        passBtn.onclick=()=>{changePassword(i)};
+        li.appendChild(passBtn);
+      }
+      ul.appendChild(li);
+    });
+  }
+
+  function deleteUser(i){
+    if(currentUser.role !== 'admin') return alert('Apenas o admin pode excluir usuários.');
+    const users=JSON.parse(localStorage.getItem('users'));
+    if(confirm(`Excluir usuário ${users[i].username}?`)){
+      users.splice(i,1);
+      localStorage.setItem('users',JSON.stringify(users));
+      loadUsers();
+    }
+  }
+
+  function changePassword(i){
+    if(currentUser.role !== 'admin') return alert('Apenas o admin pode alterar senhas.');
+    const newPass=prompt('Digite a nova senha:');
+    if(newPass){
+      const users=JSON.parse(localStorage.getItem('users'));
+      users[i].password=newPass;
+      localStorage.setItem('users',JSON.stringify(users));
+      alert('Senha alterada!');
+    }
+  }
+
+  function addMeeting(){
+    const title=document.getElementById('title').value;
+    const responsavel=document.getElementById('responsavel').value;
+    const dataHora=document.getElementById('dataHora').value;
+    const iniciativa=document.getElementById('iniciativa').value;
+    const obs=document.getElementById('obs').value;
+    const arquivoInput=document.getElementById('arquivo');
+    const arquivo=arquivoInput.files[0]?{name:arquivoInput.files[0].name,content:''}:null;
+    if(!title||!responsavel||!dataHora) return alert('Preencha os campos obrigatórios!');
+    if(arquivo){
+      const reader=new FileReader();
+      reader.onload=e=>{arquivo.content=e.target.result; saveMeeting({title,responsavel,dataHora,iniciativa,obs,arquivo,owner:currentUser.username});};
+      reader.readAsDataURL(arquivoInput.files[0]);
+    } else saveMeeting({title,responsavel,dataHora,iniciativa,obs,arquivo,owner:currentUser.username});
+  }
+
+  function saveMeeting(meeting){
+    const meetings=JSON.parse(localStorage.getItem('meetings')||'[]');
+    meetings.push(meeting);
+    localStorage.setItem('meetings',JSON.stringify(meetings));
+    loadMeetings();
+  }
+
+  function editMeeting(index){
+    const meetings=JSON.parse(localStorage.getItem('meetings')||'[]');
+    const meeting=meetings[index];
+    document.getElementById('title').value = meeting.title;
+    document.getElementById('responsavel').value = meeting.responsavel;
+    document.getElementById('dataHora').value = meeting.dataHora;
+    document.getElementById('iniciativa').value = meeting.iniciativa;
+    document.getElementById('obs').value = meeting.obs;
+    meetings.splice(index,1);
+    localStorage.setItem('meetings',JSON.stringify(meetings));
+    loadMeetings();
+  }
+
+  function deleteMeeting(index){
+    if(!confirm('Deseja realmente excluir esta reunião?')) return;
+    const meetings=JSON.parse(localStorage.getItem('meetings')||'[]');
+    meetings.splice(index,1);
+    localStorage.setItem('meetings',JSON.stringify(meetings));
+    loadMeetings();
+  }
+
+  function loadMeetings(){
+    const meetings=JSON.parse(localStorage.getItem('meetings')||'[]');
+    const tbody=document.getElementById('meetingTable');
+    tbody.innerHTML='';
+    meetings.filter(m=>m.owner===currentUser.username).forEach((m,i)=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML=`<td>${m.title}</td><td>${m.responsavel}</td><td>${m.dataHora}</td><td>${m.iniciativa}</td><td>${m.obs}</td><td>${m.arquivo?`<a href='${m.arquivo.content}' download='${m.arquivo.name}'>${m.arquivo.name}</a>`:''}</td><td><button onclick='editMeeting(${i})'>Editar</button> <button onclick='deleteMeeting(${i})'>Excluir</button></td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  window.editMeeting = editMeeting;
+  window.deleteMeeting = deleteMeeting;
+
+});
+</script>
+</body>
+</html>
